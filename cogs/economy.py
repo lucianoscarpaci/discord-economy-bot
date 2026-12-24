@@ -55,20 +55,33 @@ class Economy(commands.Cog):
     # /daily - DAILY_AMOUNT, 24h cooldown, plus bank interest (BANK_INTEREST_RATE)
     @app_commands.command(description="Claim your per diem.")
     async def daily(self, interaction: discord.Interaction):
-        await interaction.response.defer(thinking=True)
         if await check_cooldown(self.db, interaction, "daily", config.DAILY_COOLDOWN):
             return
-        _, bank = await asyncio.to_thread(self.db.get_balance, interaction.user.id)
+
+        await interaction.response.defer(thinking=True)
+        _, bank = await asyncio.to_thread(
+            self.db.get_balance, interaction.user.id
+        )
         interest_amount = round(bank * config.BANK_INTEREST_RATE)
         daily_amount, bonus = await asyncio.to_thread(
             apply_earn_bonus, self.db, interaction.user.id, config.DAILY_AMOUNT
         )
-        await asyncio.to_thread(self.db.add_wallet, interaction.user.id, daily_amount)
+        await asyncio.to_thread(
+            self.db.add_wallet, interaction.user.id, daily_amount
+        )
         if interest_amount > 0:
             await asyncio.to_thread(
                 self.db.add_bank, interaction.user.id, interest_amount
             )
-        await asyncio.to_thread(self.db.set_cooldown, interaction.user.id, "daily")
+            await asyncio.to_thread(
+                self.db.record_stat, interaction.user.id, "interest", interest_amount
+            )
+        await asyncio.to_thread(
+            self.db.record_stat, interaction.user.id, "daily", daily_amount
+        )
+        await asyncio.to_thread(
+            self.db.set_cooldown, interaction.user.id, "daily"
+        )
         await interaction.followup.send(
             f"💰 You claimed your per diem {fmt(daily_amount)} and earned {fmt(interest_amount)} in interest!{bonus}"
         )
@@ -76,10 +89,13 @@ class Economy(commands.Cog):
     # /work - random WORK_MIN..WORK_MAX + random job, 1h cooldown, item bonuses
     @app_commands.command(description="Work for money.")
     async def work(self, interaction: discord.Interaction):
-        await interaction.response.defer(thinking=True)
         member = interaction.user
-        if await check_cooldown(self.db, interaction, "work", config.WORK_COOLDOWN):
+        if await check_cooldown(
+            self.db, interaction, "work", config.WORK_COOLDOWN
+        ):
             return
+
+        await interaction.response.defer(thinking=True)
         amount, bonus = await asyncio.to_thread(
             apply_earn_bonus,
             self.db,
@@ -87,6 +103,7 @@ class Economy(commands.Cog):
             random.randint(config.WORK_MIN, config.WORK_MAX),
         )
         await asyncio.to_thread(self.db.add_wallet, member.id, amount)
+        await asyncio.to_thread(self.db.record_stat, member.id, "work", amount)
         await asyncio.to_thread(self.db.set_cooldown, member.id, "work")
         await interaction.followup.send(
             f"💼 {member.mention} worked hard and earned {fmt(amount)}!{bonus}"
@@ -141,11 +158,16 @@ class Economy(commands.Cog):
     # /withdraw <amount>
     @app_commands.command(description="Withdraw money from your bank.")
     async def withdraw(self, interaction: discord.Interaction, amount: str):
-        await interaction.response.defer(ephemeral=True, thinking=True)
         user_id = interaction.user.id
         cooldown_duration = 6  # 6 seconds
-        if await check_cooldown(self.db, interaction, "withdraw", cooldown_duration):
+
+        if await check_cooldown(
+            self.db, interaction, "withdraw", cooldown_duration
+        ):
             return
+
+        await interaction.response.defer(ephemeral=True, thinking=True)
+
         _, bank = await asyncio.to_thread(self.db.get_balance, user_id)
         parsed_amount = parse_amount(amount, bank)
         if parsed_amount is None or parsed_amount <= 0:
@@ -154,11 +176,18 @@ class Economy(commands.Cog):
                 ephemeral=True,
             )
             return
-        withdrawn = await asyncio.to_thread(self.db.withdraw, user_id, parsed_amount)
+
+        withdrawn = await asyncio.to_thread(
+            self.db.withdraw, user_id, parsed_amount
+        )
         if not withdrawn:
-            await interaction.followup.send("❌ You can't afford that!", ephemeral=True)
+            await interaction.followup.send(
+                "❌ You can't afford that!", ephemeral=True
+            )
         else:
-            await asyncio.to_thread(self.db.set_cooldown, user_id, "withdraw")
+            await asyncio.to_thread(
+                self.db.set_cooldown, user_id, "withdraw"
+            )
             await interaction.followup.send(
                 f"🏦 Withdrew {fmt(parsed_amount)} from your bank.", ephemeral=True
             )
@@ -198,14 +227,16 @@ class Economy(commands.Cog):
         interaction: discord.Interaction,
         member: discord.Member | None = None,
     ):
-        await interaction.response.defer(thinking=True)
         user = interaction.user
         target = member or user
+        # Refuse before deferring: after a public defer the refusal can't be private
         refusal = await self._claim_fishing(user, target)
         if refusal:
-            msg = await interaction.followup.send(refusal, wait=True)
-            await msg.delete(delay=5.0)
+            await interaction.response.send_message(refusal, ephemeral=True)
             return
+
+        await interaction.response.defer(thinking=True)
+
         await interaction.followup.send(await self._do_fish(user, target))
 
     # <>< [@member] - text version of /fish
@@ -300,6 +331,68 @@ class Economy(commands.Cog):
             allowed_mentions=discord.AllowedMentions.none(),
         )
 
+    # >fs - lifetime fishing, work and daily stats
+    @commands.Cog.listener("on_message")
+    async def fish_stats(self, message: discord.Message):
+        if message.author.bot or message.guild is None:
+            return
+        if message.content.strip() != ">fs":
+            return
+
+        data = await asyncio.to_thread(self.db.get_stats, message.author.id)
+        stats, rarity = data["stats"], data["rarity"]
+        fished, fish_total, biggest = stats.get("fish", (0, 0, 0))
+        worked, work_total, _ = stats.get("work", (0, 0, 0))
+        claimed, daily_total, _ = stats.get("daily", (0, 0, 0))
+        _, interest_total, _ = stats.get("interest", (0, 0, 0))
+        answered, _, _ = stats.get("trivia", (0, 0, 0))
+        correct, trivia_total, _ = stats.get("trivia_correct", (0, 0, 0))
+        accuracy = correct / answered * 100 if answered else 0
+
+        lines = [
+            f"Times fished: **{fished:,}**",
+            f"Total earned: {fmt(fish_total)}",
+            f"Biggest catch: {fmt(biggest)}",
+            f"Average catch: {fmt(fish_total // fished if fished else 0)}",
+        ]
+        for label, _ in config.FISH_RARITIES:
+            count = rarity.get(label, 0)
+            percent = count / fished * 100 if fished else 0
+            lines.append(f"{label}: **{count:,}** ({percent:.1f}%)")
+
+        embed = discord.Embed(
+            color=discord.Color.gold(),
+            title=f"{message.author.display_name}'s stats",
+        )
+        embed.add_field(name="🎣 Fishing", value="\n".join(lines), inline=False)
+        embed.add_field(
+            name="💼 Work",
+            value=f"Times worked: **{worked:,}**\nTotal earned: {fmt(work_total)}",
+            inline=False,
+        )
+        embed.add_field(
+            name="💰 Daily",
+            value=(
+                f"Times claimed: **{claimed:,}**\n"
+                f"Total earned: {fmt(daily_total)}\n"
+                f"Interest earned: {fmt(interest_total)}"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="🧠 Trivia",
+            value=(
+                f"Correct: **{correct:,}** / **{answered:,}** answered ({accuracy:.1f}%)\n"
+                f"Total earned: {fmt(trivia_total)}"
+            ),
+            inline=False,
+        )
+        await message.reply(
+            embed=embed,
+            mention_author=False,
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
+
     async def _best_gear(self, user_id: int, key: str) -> str | None:
         """Return the owned item id with the highest `key` bonus, if any.
 
@@ -354,6 +447,7 @@ class Economy(commands.Cog):
         name, value, _ = random.choices(
             config.FISH, weights=[f[2] for f in config.FISH]
         )[0]
+        rarity = config.fish_rarity(value)  # from the base value, before bonuses
         if value:
             value, bonus = await asyncio.to_thread(
                 apply_earn_bonus,
@@ -374,6 +468,8 @@ class Economy(commands.Cog):
             message = (
                 f"🎣 {fisher.mention} reeled in a **{name}**{for_text}... it's worth nothing."
             )
+
+        await asyncio.to_thread(self.db.record_fish, fisher.id, rarity, value)
 
         if not rod.get("unbreakable") and random.random() < config.ROD_BREAK_CHANCE:
             await asyncio.to_thread(self.db.remove_item, fisher.id, rod_id)

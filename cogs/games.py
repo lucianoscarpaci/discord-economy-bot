@@ -125,9 +125,18 @@ class TriviaView(discord.ui.View):
 
         self._reveal(chosen_button)
 
+        await asyncio.to_thread(
+            self.db.record_stat,
+            self.author_id,
+            "trivia",
+            self.reward if chosen_button.is_correct else 0,
+        )
         if chosen_button.is_correct:
             await asyncio.to_thread(
                 self.db.add_wallet, self.author_id, self.reward
+            )
+            await asyncio.to_thread(
+                self.db.record_stat, self.author_id, "trivia_correct", self.reward
             )
             result_text = (
                 f"**{self.question}**\n\n"
@@ -252,13 +261,13 @@ class Games(commands.Cog):
         description="Answer a multiple-choice question to win coins."
     )
     async def trivia(self, interaction: discord.Interaction):
-        # Acknowledge Discord immediately before any disk I/O
-        await interaction.response.defer()
-
         if await check_cooldown(
             self.db, interaction, "trivia", config.TRIVIA_COOLDOWN
         ):
             return
+
+        # Defer immediately after cooldown check so question prep & DB writes can't time out
+        await interaction.response.defer()
 
         question, correct, wrongs = self._next_question(interaction.user.id)
         options = [correct, *wrongs]
