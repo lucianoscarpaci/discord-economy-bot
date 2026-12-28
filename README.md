@@ -8,7 +8,7 @@ Built live in a 2 hour Discord bot [workshop stream](https://www.youtube.com/wat
 
 - 💰 **Wallet and bank:** money in the bank earns interest every day
 - 📅 **Earning:** daily rewards, hourly jobs and fishing, each with its own cooldown
-- 🧠 **Mini-games:** trivia and bubble wrap with clickable buttons. You earn coins for playing.
+- 🧠 **Mini-games:** trivia, bubble wrap and mahjong solitaire with clickable buttons. You earn coins for playing.
 - 🛒 **Shop and inventory:** items that actually do things (fishing rods unlock `/fish`, while a laptop and professional advantages boost `/work` and `/daily`, and the trophy boosts everything)
 - 🏆 **Leaderboard** by net worth and trophy ownership
 - ⚙️ **Everything tunable** from one `config.py` file
@@ -25,6 +25,7 @@ Built live in a 2 hour Discord bot [workshop stream](https://www.youtube.com/wat
 | `/fish [member]` | Catch something to sell, for yourself or another member who gets the money (needs a fishing rod; your best one is used automatically; the basic 🎣 Fishing Rod can break; rods, bait, lures and the Golden Trophy boost the sale value; the laptop and charms do not; bots can't be fished for) |
 | `<>< [@member]` | Send as a normal message to fish the same way as `/fish [member]`, with the same cooldown; the bot answers with a reply |
 | `>ft` | Send as a normal message to see the time left on `/fish`, `/work` and `/daily` at once; checking doesn't start or reset any cooldown |
+| `>fs` | Send as a normal message to see your lifetime fishing, work and daily stats |
 | `/pay <member> <amount>` | Send coins to someone |
 | `/deposit <amount>` | Move coins into the bank to earn interest: a number, `half` or `all` |
 | `/withdraw <amount>` | Move coins back to your wallet |
@@ -36,6 +37,7 @@ Built live in a 2 hour Discord bot [workshop stream](https://www.youtube.com/wat
 |---------|--------------|
 | `/trivia` | Answer a multiple-choice question with buttons to win 100 coins |
 | `/bubblewrap` | Pop all 9 bubbles on a 3x3 sheet to win 100 coins |
+| `/mahjong` | Clear a 4x4 board of Mahjong tiles by matching free pairs to win 250 coins (2 minute cooldown) |
 
 ### Shop
 
@@ -62,15 +64,15 @@ Built live in a 2 hour Discord bot [workshop stream](https://www.youtube.com/wat
 | 🎯 Crankbait | 5,000 | Fish sell for 50% more; permanent |
 | 🥄 Golden Spoon | 12,500 | Fish sell for 100% more; permanent |
 | 🛸 Mythic Fly | 25,000 | Fish sell for 250% more; permanent |
-| 💻 Laptop | 1,500 | Earnings pay 50% more |
-| 👔 Professional Wardrobe | 2,500 | Earnings pay 10% more |
-| 🚕 Driver | 5,000 | Earnings pay 20% more |
-| 🤵‍♂️ Servants | 10,000 | Earnings pay 30% more |
-| 🎓 College Degree | 20,000 | Earnings pay 40% more |
-| 🩺 Advanced Degree | 50,000 | Earnings pay 50% more |
-| 🏢 Condominium | 100,000 | Earnings pay 50% more |
-| ✈️ Learjet | 200,000 | Earnings pay 50% more |
-| 🏆 Golden Trophy | 100_000_000 | Earnings pay 25% more. Stacks with other bonuses; extra copies add nothing. |
+| 💻 Laptop | 1,500 | Earnings pay 100% more |
+| 👔 Professional Wardrobe | 2,500 | Earnings pay 30% more |
+| 🚕 Driver | 5,000 | Earnings pay 40% more |
+| 🤵‍♂️ Servants | 10,000 | Earnings pay 50% more |
+| 🎓 College Degree | 20,000 | Earnings pay 60% more |
+| 🩺 Advanced Degree | 50,000 | Earnings pay 75% more |
+| 🏢 Condominium | 100,000 | Earnings pay 75% more |
+| ✈️ Learjet | 200,000 | Earnings pay 75% more |
+| 🏆 Golden Trophy | 500,000 | Earnings pay 25% more. |
 
 ### Earning bonuses
 
@@ -173,7 +175,7 @@ discord-economy-bot/
 ├── README.md           # This file
 ├── cogs/
 |   ├── economy.py      # balance, daily, work, fish, pay, bank, leaderboard
-|   ├── games.py        # trivia, bubble wrap (buttons)
+|   ├── games.py        # trivia, bubble wrap, mahjong (buttons)
 |   ├── shop.py         # shop, buy, sell, gift, inventory
 |   └── admin.py        # addmoney, resetuser
 └── data /
