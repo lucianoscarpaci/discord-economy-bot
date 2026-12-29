@@ -8,3 +8,15 @@ backup/
 economy.db
 economy.db-shm
 economy.db-wal
+claude_config/*
+opencode_share/*
+opencode_state/*
+opencode_config/*
+data/*
+.dockerignore
+gh_config/*
+Dockerfile
+claude_setup/*
+claude_setup/run.sh
+opencode_cache/*
+run.sh
